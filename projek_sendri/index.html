@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Permainan Kucing Melompat Kaktus</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="gameContainer">
+        <div id="score">Skor: 0</div>
+        <div id="timer">Waktu: 0s</div>
+        <button id="startButton">Mulai Permainan</button>
+        <div id="gameOver">
+            <h2>Game Over!</h2>
+            <p id="finalScore">Skor Akhir: 0</p>
+            <p id="finalTime">Waktu: 0s</p>
+            <button id="restartButton">Main Lagi</button>
+        </div>
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score');
+        const timerDisplay = document.getElementById('timer');
+        const startButton = document.getElementById('startButton');
+        const gameOverDiv = document.getElementById('gameOver');
+        const finalScore = document.getElementById('finalScore');
+        const finalTime = document.getElementById('finalTime');
+        const restartButton = document.getElementById('restartButton');
+
+        // Resize canvas to fit container
+        function resizeCanvas() {
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // Game variables
+        let cat = { x: 50, y: canvas.height / 2, width: 30, height: 30, velocity: 0 };
+        let gravity = 0.5;
+        let jumpStrength = -10;
+        let obstacles = [];
+        let score = 0;
+        let gameRunning = false;
+        let gameOver = false;
+        let startTime = 0;
+        let elapsedTime = 0;
+        let speed = 2; // Starting speed
+
+        // Preset heights for rapih (tidy) cactus patterns
+        const presetHeights = [
+            { top: 100, bottom: 150 },
+            { top: 150, bottom: 100 },
+            { top: 120, bottom: 120 },
+            { top: 80, bottom: 180 },
+            { top: 180, bottom: 80 }
+        ];
+        let heightIndex = 0;
+
+        // Draw cat (simple rectangle for now, can be replaced with image)
+        function drawCat() {
+            ctx.fillStyle = '#FFA500';
+            ctx.fillRect(cat.x, cat.y, cat.width, cat.height);
+            // Add simple eyes
+            ctx.fillStyle = '#000';
+            ctx.fillRect(cat.x + 5, cat.y + 5, 5, 5);
+            ctx.fillRect(cat.x + 20, cat.y + 5, 5, 5);
+        }
+
+        // Draw ground
+        function drawGround() {
+            ctx.fillStyle = '#8B4513';
+            ctx.fillRect(0, canvas.height - 20, canvas.width, 20);
+        }
+
+        // Draw obstacle (cactus pipes: top and bottom)
+        function drawObstacle(obstacle) {
+            // Top cactus
+            ctx.fillStyle = '#228B22';
+            ctx.fillRect(obstacle.x, 0, obstacle.width, obstacle.topHeight);
+            ctx.fillStyle = '#8B4513';
+            for (let i = 0; i < obstacle.topHeight / 10; i++) {
+                ctx.fillRect(obstacle.x - 5, i * 10, 10, 5);
+                ctx.fillRect(obstacle.x + obstacle.width - 5, i * 10, 10, 5);
+            }
+            // Bottom cactus
+            ctx.fillStyle = '#228B22';
+            ctx.fillRect(obstacle.x, canvas.height - obstacle.bottomHeight, obstacle.width, obstacle.bottomHeight);
+            ctx.fillStyle = '#8B4513';
+            for (let i = 0; i < obstacle.bottomHeight / 10; i++) {
+                ctx.fillRect(obstacle.x - 5, canvas.height - obstacle.bottomHeight + i * 10, 10, 5);
+                ctx.fillRect(obstacle.x + obstacle.width - 5, canvas.height - obstacle.bottomHeight + i * 10, 10, 5);
+            }
+        }
+
+        // Update game
+        function update() {
+            if (!gameRunning || gameOver) return;
+
+            // Update timer
+            elapsedTime = Math.floor((Date.now() - startTime) / 1000);
+            timerDisplay.textContent = `Waktu: ${elapsedTime}s`;
+
+            // Increase speed based on time
+            speed = 2 + elapsedTime * 0.1; // Speed increases with time
+
+            // Apply gravity
+            cat.velocity += gravity;
+            cat.y += cat.velocity;
+
+            // Check ground collision
+            if (cat.y + cat.height >= canvas.height - 20) {
+                cat.y = canvas.height - 20 - cat.height;
+                cat.velocity = 0;
+                endGame();
+            }
+
+            // Check ceiling
+            if (cat.y <= 0) {
+                cat.y = 0;
+                cat.velocity = 0;
+                endGame(); // Hit top cactus
+            }
+
+            // Move obstacles
+            obstacles.forEach(obstacle => {
+                obstacle.x -= speed;
+                if (obstacle.x + obstacle.width < 0) {
+                    obstacles.shift();
+                    score++;
+                    scoreDisplay.textContent = `Skor: ${score}`;
+                }
+            });
+
+            // Add new obstacles (using preset heights for rapih pattern)
+            if (Math.random() < 0.01) {
+                const preset = presetHeights[heightIndex % presetHeights.length];
+                heightIndex++;
+                obstacles.push({ x: canvas.width, width: 20, topHeight: preset.top, bottomHeight: preset.bottom });
+            }
+
+            // Check collisions with obstacles
+            obstacles.forEach(obstacle => {
+                // Top cactus collision
+                if (cat.x < obstacle.x + obstacle.width &&
+                    cat.x + cat.width > obstacle.x &&
+                    cat.y < obstacle.topHeight) {
+                    endGame();
+                }
+                // Bottom cactus collision
+                if (cat.x < obstacle.x + obstacle.width &&
+                    cat.x + cat.width > obstacle.x &&
+                    cat.y + cat.height > canvas.height - obstacle.bottomHeight) {
+                    endGame();
+                }
+            });
+        }
+
+        // Draw game
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawGround();
+            drawCat();
+            obstacles.forEach(drawObstacle);
+        }
+
+        // Game loop
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Jump function
+        function jump() {
+            if (gameRunning && !gameOver) {
+                cat.velocity = jumpStrength;
+            }
+        }
+
+        // Start game
+        function startGame() {
+            gameRunning = true;
+            gameOver = false;
+            cat.y = canvas.height / 2;
+            cat.velocity = 0;
+            obstacles = [];
+            score = 0;
+            elapsedTime = 0;
+            startTime = Date.now();
+            speed = 2; // Reset speed
+            heightIndex = 0; // Reset height pattern
+            scoreDisplay.textContent = `Skor: ${score}`;
+            timerDisplay.textContent = `Waktu: 0s`;
+            startButton.style.display = 'none';
+            gameOverDiv.style.display = 'none';
+        }
+
+        // End game
+        function endGame() {
+            gameOver = true;
+            gameRunning = false;
+            finalScore.textContent = `Skor Akhir: ${score}`;
+            finalTime.textContent = `Waktu: ${elapsedTime}s`;
+            gameOverDiv.style.display = 'block';
+        }
+
+        // Event listeners
+        startButton.addEventListener('click', startGame);
+        restartButton.addEventListener('click', startGame);
+        canvas.addEventListener('click', jump);
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            jump();
+        });
+
+        // Start game loop
+        gameLoop();
+    </script>
+</body>
+</html>
